@@ -45,18 +45,13 @@ export REGISTER_CODE=<注册邀请码>
 
 ## 供应商路由
 
-Agent 发请求时带上 API key，代理自动匹配供应商：
+Agent 发请求时带上 API key，代理根据 token 匹配供应商：
 
 ```
 Authorization: Bearer <供应商的 api_token>
 ```
 
-匹配优先级：
-1. **Token 匹配** — Bearer token 精确匹配 `providers.api_token`
-2. **URL 路径** — `/:供应商名/v1/messages`
-3. **模型前缀** — `model: "供应商名/模型名"`（自动去除前缀）
-4. **模型列表匹配** — 遍历所有启用供应商的模型列表精确匹配
-5. **默认供应商** — 以上都不匹配时取第一个启用的供应商
+请求头中的 Bearer token 与 `providers.api_token` 精确匹配，匹配到即锁定该供应商。不再支持 URL 路径路由和模型名前缀路由。
 
 ## API 端点
 

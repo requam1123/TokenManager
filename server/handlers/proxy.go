@@ -9,7 +9,6 @@ import (
 	"mime"
 	"mime/multipart"
 	"net/http"
-	"strings"
 	"sync"
 	"time"
 
@@ -46,27 +45,6 @@ func (h *ProxyHandler) getRepo() *repository.CachedProviderRepository {
 
 // HandleMessages POST /v1/messages (Anthropic format)
 func (h *ProxyHandler) HandleMessages(c *gin.Context) {
-	h.handleMessagesInternal(c, "")
-}
-
-// HandleChatCompletions POST /v1/chat/completions (OpenAI format)
-func (h *ProxyHandler) HandleChatCompletions(c *gin.Context) {
-	h.handleChatCompletionsInternal(c, "")
-}
-
-// HandleMessagesByProvider POST /:provider/v1/messages
-func (h *ProxyHandler) HandleMessagesByProvider(c *gin.Context) {
-	h.handleMessagesInternal(c, c.Param("provider"))
-}
-
-// HandleChatCompletionsByProvider POST /:provider/v1/chat/completions
-func (h *ProxyHandler) HandleChatCompletionsByProvider(c *gin.Context) {
-	h.handleChatCompletionsInternal(c, c.Param("provider"))
-}
-
-// handleMessagesInternal 处理 Anthropic Messages API 请求的完整流程。
-// 当上游是 OpenAI 格式时自动翻译请求/响应；格式一致时透传。
-func (h *ProxyHandler) handleMessagesInternal(c *gin.Context, providerName string) {
 	startTime := time.Now()
 	bodyBytes, err := io.ReadAll(c.Request.Body)
 	if err != nil {
@@ -81,21 +59,19 @@ func (h *ProxyHandler) handleMessagesInternal(c *gin.Context, providerName strin
 	}
 	slog.Info("inbound request",
 		"method", c.Request.Method, "path", c.Request.URL.Path,
-		"provider", providerName, "model", req.Model, "from", c.ClientIP())
+		"model", req.Model, "from", c.ClientIP())
 
-	provider, resolvedModel, resolveErr := resolveProviderFromContext(c, h.getRepo(), req.Model, providerName)
+	provider, resolveErr := resolveProviderFromContext(c, h.getRepo())
 	if resolveErr != nil {
 		c.JSON(http.StatusBadGateway, gin.H{"error": resolveErr.Error()})
 		return
 	}
-	req.Model = resolvedModel
 
 	h.doMessagesProxy(c, provider, &req, bodyBytes, startTime)
 }
 
-// handleChatCompletionsInternal 处理 OpenAI Chat Completions API 请求的完整流程。
-// 当上游是 Anthropic 格式时自动翻译请求/响应；格式一致时透传。
-func (h *ProxyHandler) handleChatCompletionsInternal(c *gin.Context, providerName string) {
+// HandleChatCompletions POST /v1/chat/completions (OpenAI format)
+func (h *ProxyHandler) HandleChatCompletions(c *gin.Context) {
 	startTime := time.Now()
 	bodyBytes, err := io.ReadAll(c.Request.Body)
 	if err != nil {
@@ -110,14 +86,13 @@ func (h *ProxyHandler) handleChatCompletionsInternal(c *gin.Context, providerNam
 	}
 	slog.Info("inbound request",
 		"method", c.Request.Method, "path", c.Request.URL.Path,
-		"provider", providerName, "model", req.Model, "from", c.ClientIP())
+		"model", req.Model, "from", c.ClientIP())
 
-	provider, resolvedModel, resolveErr := resolveProviderFromContext(c, h.getRepo(), req.Model, providerName)
+	provider, resolveErr := resolveProviderFromContext(c, h.getRepo())
 	if resolveErr != nil {
 		c.JSON(http.StatusBadGateway, gin.H{"error": resolveErr.Error()})
 		return
 	}
-	req.Model = resolvedModel
 
 	h.doChatCompletionsProxy(c, provider, &req, bodyBytes, startTime)
 }
@@ -444,27 +419,17 @@ func (h *ProxyHandler) streamPassthrough(c *gin.Context, provider *models.Provid
 // 通用代理（/v1/responses）原样透传，不做格式翻译。
 
 func (h *ProxyHandler) HandleImageGenerations(c *gin.Context) {
-	h.handleImageProxy(c, "generations", "")
+	h.handleImageProxy(c, "generations")
 }
 
 func (h *ProxyHandler) HandleImageEdits(c *gin.Context) {
-	h.handleImageProxy(c, "edits", "")
+	h.handleImageProxy(c, "edits")
 }
 
-func (h *ProxyHandler) HandleImageGenerationsByProvider(c *gin.Context) {
-	h.handleImageProxy(c, "generations", c.Param("provider"))
-}
-
-func (h *ProxyHandler) HandleImageEditsByProvider(c *gin.Context) {
-	h.handleImageProxy(c, "edits", c.Param("provider"))
-}
-
-func (h *ProxyHandler) handleImageProxy(c *gin.Context, action, providerName string) {
+func (h *ProxyHandler) handleImageProxy(c *gin.Context, action string) {
 	startTime := time.Now()
-	repo := h.getRepo()
-
-	provider := h.resolveImageProvider(c, repo, providerName)
-	if provider == nil || !provider.IsEnabled {
+	provider, err := resolveProviderFromContext(c, h.getRepo())
+	if err != nil {
 		c.JSON(http.StatusBadGateway, gin.H{"error": "没有可用的供应商"})
 		return
 	}
@@ -484,9 +449,9 @@ func (h *ProxyHandler) handleImageProxy(c *gin.Context, action, providerName str
 		contentType = c.Request.Header.Get("Content-Type")
 	}
 
-	resp, err := proxy.ForwardRequestLong(c.Request.Context(), provider.BaseURL, provider.APIToken, endpoint, bodyBytes, c.Request.Header, contentType)
-	if err != nil {
-		c.JSON(http.StatusBadGateway, gin.H{"error": fmt.Sprintf("上游连接失败: %v", err)})
+	resp, fErr := proxy.ForwardRequestLong(c.Request.Context(), provider.BaseURL, provider.APIToken, endpoint, bodyBytes, c.Request.Header, contentType)
+	if fErr != nil {
+		c.JSON(http.StatusBadGateway, gin.H{"error": fmt.Sprintf("上游连接失败: %v", fErr)})
 		return
 	}
 	defer resp.Body.Close()
@@ -510,34 +475,20 @@ func (h *ProxyHandler) handleImageProxy(c *gin.Context, action, providerName str
 
 // HandleResponses POST /v1/responses（透传，不做格式翻译）
 func (h *ProxyHandler) HandleResponses(c *gin.Context) {
-	h.handleGenericProxy(c, "/v1/responses", "")
-}
-
-func (h *ProxyHandler) HandleResponsesByProvider(c *gin.Context) {
-	h.handleGenericProxy(c, "/v1/responses", c.Param("provider"))
+	h.handleGenericProxy(c, "/v1/responses")
 }
 
 // HandleModels GET /v1/models — 透传上游模型列表
 func (h *ProxyHandler) HandleModels(c *gin.Context) {
-	h.handleModelsProxy(c, "")
-}
-
-// HandleModelsByProvider GET /:provider/v1/models — 指定供应商的模型列表
-func (h *ProxyHandler) HandleModelsByProvider(c *gin.Context) {
-	h.handleModelsProxy(c, c.Param("provider"))
-}
-
-func (h *ProxyHandler) handleModelsProxy(c *gin.Context, providerName string) {
-	repo := h.getRepo()
-	provider := h.resolveImageProvider(c, repo, providerName)
-	if provider == nil || !provider.IsEnabled {
+	provider, err := resolveProviderFromContext(c, h.getRepo())
+	if err != nil {
 		c.JSON(http.StatusBadGateway, gin.H{"error": "没有可用的供应商"})
 		return
 	}
 
-	resp, err := proxy.ForwardGET(c.Request.Context(), provider.BaseURL, provider.APIToken, provider.APIFormat, "/v1/models")
-	if err != nil {
-		c.JSON(http.StatusBadGateway, gin.H{"error": fmt.Sprintf("上游连接失败: %v", err)})
+	resp, fErr := proxy.ForwardGET(c.Request.Context(), provider.BaseURL, provider.APIToken, provider.APIFormat, "/v1/models")
+	if fErr != nil {
+		c.JSON(http.StatusBadGateway, gin.H{"error": fmt.Sprintf("上游连接失败: %v", fErr)})
 		return
 	}
 	defer resp.Body.Close()
@@ -547,18 +498,16 @@ func (h *ProxyHandler) handleModelsProxy(c *gin.Context, providerName string) {
 	c.Data(resp.StatusCode, resp.Header.Get("Content-Type"), respBody)
 }
 
-func (h *ProxyHandler) handleGenericProxy(c *gin.Context, endpoint, providerName string) {
+func (h *ProxyHandler) handleGenericProxy(c *gin.Context, endpoint string) {
 	startTime := time.Now()
-	repo := h.getRepo()
-
-	provider := h.resolveImageProvider(c, repo, providerName)
-	if provider == nil || !provider.IsEnabled {
+	provider, err := resolveProviderFromContext(c, h.getRepo())
+	if err != nil {
 		c.JSON(http.StatusBadGateway, gin.H{"error": "没有可用的供应商"})
 		return
 	}
 
-	bodyBytes, err := io.ReadAll(c.Request.Body)
-	if err != nil {
+	bodyBytes, rErr := io.ReadAll(c.Request.Body)
+	if rErr != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "读取请求体失败"})
 		return
 	}
@@ -571,9 +520,9 @@ func (h *ProxyHandler) handleGenericProxy(c *gin.Context, endpoint, providerName
 		modelName = modelReq.Model
 	}
 
-	resp, err := proxy.ForwardRequestLong(c.Request.Context(), provider.BaseURL, provider.APIToken, endpoint, bodyBytes, c.Request.Header, "application/json")
-	if err != nil {
-		c.JSON(http.StatusBadGateway, gin.H{"error": fmt.Sprintf("上游连接失败: %v", err)})
+	resp, fErr := proxy.ForwardRequestLong(c.Request.Context(), provider.BaseURL, provider.APIToken, endpoint, bodyBytes, c.Request.Header, "application/json")
+	if fErr != nil {
+		c.JSON(http.StatusBadGateway, gin.H{"error": fmt.Sprintf("上游连接失败: %v", fErr)})
 		return
 	}
 	defer resp.Body.Close()
@@ -603,22 +552,7 @@ func (h *ProxyHandler) handleGenericProxy(c *gin.Context, endpoint, providerName
 
 // ---- 辅助函数 ----
 
-// resolveImageProvider 为图片/通用端点解析供应商（仅支持 Bearer token 和 URL 路径两种路由）。
-func (h *ProxyHandler) resolveImageProvider(c *gin.Context, repo *repository.CachedProviderRepository, providerName string) *models.Provider {
-	if auth := c.GetHeader("Authorization"); strings.HasPrefix(auth, "Bearer ") {
-		token := strings.TrimPrefix(auth, "Bearer ")
-		if p, err := repo.FindByToken(token); err == nil {
-			return p
-		}
-	}
-	if providerName != "" {
-		if p, err := repo.FindByName(providerName); err == nil {
-			return p
-		}
-	}
-	return nil
-}
-
+// extractImageModel 从请求体中提取图片模型名称
 func extractImageModel(bodyBytes []byte, isMultipart bool, contentTypeHeader string) string {
 	if !isMultipart {
 		var req struct {

@@ -6,27 +6,17 @@ import type { TestConnectivityResponse } from '../api/client';
 import { TableSkeleton } from '../components/LoadingSkeleton';
 import type { Provider, ProviderFormData } from '../types/api';
 
-/** 根据供应商配置计算其实际接收请求的路径 */
+/** 根据供应商配置显示其实际请求的上游端点 */
 function getEndpoint(p: Provider): string {
-  const base = p.base_url.replace(/\/+$/, '');
-  let ep: string;
-  switch (p.api_format) {
-    case 'anthropic': ep = 'v1/messages'; break;
-    case 'openai_images': ep = 'v1/images/*'; break;
-    case 'openai_responses': ep = 'v1/responses'; break;
-    default: ep = 'v1/chat/completions';
-  }
-  const epParts = ep.split('/');
-  if (epParts.length >= 2 && /^v\d+$/.test(epParts[0])) {
-    const epVersion = epParts[0];
-    const baseParts = base.split('/');
-    const hasDiffVersion = baseParts.some((part: string) => /^v\d+$/.test(part) && part !== epVersion);
-    if (hasDiffVersion || base.endsWith('/' + epVersion)) {
-      ep = epParts.slice(1).join('/');
+  const ep: string = (() => {
+    switch (p.api_format) {
+      case 'anthropic': return 'v1/messages';
+      case 'openai_images': return 'v1/images/*';
+      case 'openai_responses': return 'v1/responses';
+      default: return 'v1/chat/completions';
     }
-  }
-  const basePath = new URL(base).pathname.replace(/\/+$/, '');
-  return basePath + '/' + ep;
+  })();
+  return ep;
 }
 
 export default function Providers() {

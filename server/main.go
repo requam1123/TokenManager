@@ -60,28 +60,16 @@ func main() {
 	}
 	r.POST("/v1/messages", append(proxyMiddleware, proxyH.HandleMessages)...)
 	r.POST("/v1/chat/completions", append(proxyMiddleware, proxyH.HandleChatCompletions)...)
-	r.POST("/v1/v1/messages", append(proxyMiddleware, proxyH.HandleMessages)...)
-	r.POST("/v1/v1/chat/completions", append(proxyMiddleware, proxyH.HandleChatCompletions)...)
-	r.POST("/:provider/v1/messages", append(proxyMiddleware, proxyH.HandleMessagesByProvider)...)
-	r.POST("/:provider/v1/chat/completions", append(proxyMiddleware, proxyH.HandleChatCompletionsByProvider)...)
-	r.POST("/:provider/v1/v1/messages", append(proxyMiddleware, proxyH.HandleMessagesByProvider)...)
-	r.POST("/:provider/v1/v1/chat/completions", append(proxyMiddleware, proxyH.HandleChatCompletionsByProvider)...)
-	r.POST("/:provider/v1/messages/v1/messages", append(proxyMiddleware, proxyH.HandleMessagesByProvider)...)
-	r.POST("/:provider/v1/chat/completions/v1/chat/completions", append(proxyMiddleware, proxyH.HandleChatCompletionsByProvider)...)
 
 	// ---- 图片代理端点 ----
 	r.POST("/v1/images/generations", append(proxyMiddleware, proxyH.HandleImageGenerations)...)
 	r.POST("/v1/images/edits", append(proxyMiddleware, proxyH.HandleImageEdits)...)
-	r.POST("/:provider/v1/images/generations", append(proxyMiddleware, proxyH.HandleImageGenerationsByProvider)...)
-	r.POST("/:provider/v1/images/edits", append(proxyMiddleware, proxyH.HandleImageEditsByProvider)...)
 
 	// ---- 通用代理端点 ----
 	r.POST("/v1/responses", append(proxyMiddleware, proxyH.HandleResponses)...)
-	r.POST("/:provider/v1/responses", append(proxyMiddleware, proxyH.HandleResponsesByProvider)...)
 
 	// ---- 模型列表代理端点 ----
 	r.GET("/v1/models", append(proxyMiddleware, proxyH.HandleModels)...)
-	r.GET("/:provider/v1/models", append(proxyMiddleware, proxyH.HandleModelsByProvider)...)
 
 	// ---- 管理端点（需要 JWT 认证 + body limit） ----
 	api := r.Group("/api", middleware.BodyLimit(adminBodyLimit), middleware.AuthRequired(cfg.JWTSecret))
