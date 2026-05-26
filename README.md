@@ -20,7 +20,7 @@ cd server && go build -o tokenmanager . && ./tokenmanager
 Agent 配置时将 API 地址指向代理，API Key 填供应商的 token：
 
 ```
-ANTHROPIC_BASE_URL=https://api.quam1123.top
+ANTHROPIC_BASE_URL=
 ANTHROPIC_API_KEY=<供应商的 api_token>
 ```
 
