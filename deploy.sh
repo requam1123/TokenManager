@@ -1,10 +1,10 @@
 #!/bin/bash
 # TokenManager 一键部署脚本
 # 用法:
-#   ./deploy.sh          — 全量部署（后端 + 前端 + nginx）
+#   ./deploy.sh          — 全量部署（后端 + 前端）
 #   ./deploy.sh backend  — 仅后端
 #   ./deploy.sh frontend — 仅前端
-#   ./deploy.sh nginx    — 仅 nginx 配置
+#   ./deploy.sh nginx    — 仅 nginx 配置（需远程已安装 nginx）
 set -e
 
 # ── 配置 ──────────────────────────────────────────
@@ -92,6 +92,12 @@ deploy_nginx() {
     echo "══════════════════════════════════════"
     echo "  Nginx 配置更新"
     echo "══════════════════════════════════════"
+
+    # 检测远程是否有 nginx，没有则跳过
+    if ! ssh "$REMOTE" "command -v nginx &>/dev/null"; then
+        warn "远程服务器未安装 nginx，跳过"
+        return
+    fi
 
     info "上传 nginx 配置..."
     scp "$PROJECT_DIR/nginx/tokenmanager.conf" "$REMOTE:$REMOTE_DIR/tokenmanager.conf.new"

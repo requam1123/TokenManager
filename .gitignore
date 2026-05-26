@@ -40,10 +40,8 @@ Thumbs.db
 # ── cc-switch 参考 ──────────────────────────────
 cc-switch/
 
-# ── Claude ──────────────────────────────────────
-.claude/
-CLAUDE.md
 # ── 杂项 ────────────────────────────────────────
+nginx/
 test
 test_api
 .antigravitycli/
@@ -51,3 +49,4 @@ test_api
 *.tmp
 
 CLAUDE.md
+.claude/
