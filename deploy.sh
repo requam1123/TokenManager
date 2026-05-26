@@ -1,10 +1,11 @@
 #!/bin/bash
 # TokenManager 一键部署脚本
 # 用法:
-#   ./deploy.sh          — 全量部署（后端 + 前端）
-#   ./deploy.sh backend  — 仅后端
-#   ./deploy.sh frontend — 仅前端
-#   ./deploy.sh nginx    — 仅 nginx 配置（需远程已安装 nginx）
+#   ./deploy.sh          — 全量部署到远程（后端 + 前端）
+#   ./deploy.sh backend  — 仅部署后端到远程
+#   ./deploy.sh frontend — 仅部署前端到远程
+#   ./deploy.sh nginx    — 仅更新远程 nginx 配置（需远程已安装 nginx）
+#   ./deploy.sh local    — 本地构建（编译后端 + 构建前端，不推送）
 set -e
 
 # ── 配置 ──────────────────────────────────────────
@@ -110,6 +111,26 @@ deploy_nginx() {
     info "Nginx 重载完成"
 }
 
+# ── 本地构建 ──────────────────────────────────────
+deploy_local() {
+    echo ""
+    echo "══════════════════════════════════════"
+    echo "  本地构建"
+    echo "══════════════════════════════════════"
+
+    cd "$PROJECT_DIR/server"
+    info "编译后端..."
+    go build -ldflags="-s -w" -o tokenmanager .
+    info "后端编译完成: $(ls -lh tokenmanager | awk '{print $5}')"
+
+    cd "$PROJECT_DIR/frontend"
+    info "构建前端..."
+    npm run build 2>&1 | tail -3
+    info "前端构建完成"
+
+    info "本地构建完成"
+}
+
 # ── 健康检查 ──────────────────────────────────────
 health_check() {
     echo ""
@@ -147,6 +168,9 @@ case "$MODE" in
     nginx|n)
         deploy_nginx
         health_check
+        ;;
+    local|l)
+        deploy_local
         ;;
     all|"")
         deploy_backend
