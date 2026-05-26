@@ -1,0 +1,53 @@
+# ── 敏感数据 ─────────────────────────────────────
+data/
+.env
+
+# ── Go 编译产物 ─────────────────────────────────
+server/tokenmanager
+server/tokenmanager-*
+!server/tokenmanager-linux.new  # 部署临时文件也应忽略
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+
+# ── 前端构建产物 ─────────────────────────────────
+frontend/dist/
+frontend/node_modules/
+frontend/.vite/
+
+# ── 操作系统 ────────────────────────────────────
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+*.swp
+*.swo
+
+# ── IDE / 编辑器 ─────────────────────────────────
+.idea/
+.vscode/
+*.sublime-project
+*.sublime-workspace
+*.swp
+*.swo
+*~
+
+# ── cc-switch 参考 ──────────────────────────────
+cc-switch/
+
+# ── Claude ──────────────────────────────────────
+.claude/
+CLAUDE.md
+# ── 杂项 ────────────────────────────────────────
+test
+test_api
+.antigravitycli/
+*.log
+*.tmp
+
+CLAUDE.md
