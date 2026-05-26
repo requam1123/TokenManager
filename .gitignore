@@ -48,5 +48,7 @@ test_api
 *.log
 *.tmp
 
+deploy.conf
+
 CLAUDE.md
 .claude/

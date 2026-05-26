@@ -9,9 +9,15 @@
 set -e
 
 # ── 配置 ──────────────────────────────────────────
-REMOTE="jdy2"
-REMOTE_DIR="/home/quam1123/tokenmanager"
-SERVICE="tokenmanager"
+CONFIG_FILE="$(cd "$(dirname "$0")" && pwd)/deploy.conf"
+if [ -f "$CONFIG_FILE" ]; then
+    source "$CONFIG_FILE"
+else
+    REMOTE="jdy2"
+    REMOTE_DIR="/home/quam1123/tokenmanager"
+    SERVICE="tokenmanager"
+    HEALTH_URL="https://api.quam1123.top"
+fi
 PROJECT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
 # sudo 密码从环境变量读取，不硬编码
@@ -138,14 +144,14 @@ health_check() {
     echo "  健康检查"
     echo "══════════════════════════════════════"
 
-    HEALTH=$(curl -s --max-time 5 https://api.quam1123.top/health 2>/dev/null || echo "FAIL")
+    HEALTH=$(curl -s --max-time 5 "${HEALTH_URL}/health" 2>/dev/null || echo "FAIL")
     if echo "$HEALTH" | grep -q '"healthy"'; then
         info "API 健康检查: $HEALTH"
     else
         warn "API 健康检查失败: $HEALTH"
     fi
 
-    HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" --max-time 5 https://api.quam1123.top/ 2>/dev/null || echo "000")
+    HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" --max-time 5 "${HEALTH_URL}/" 2>/dev/null || echo "000")
     if [ "$HTTP_CODE" = "200" ]; then
         info "前端页面: HTTP $HTTP_CODE"
     else
